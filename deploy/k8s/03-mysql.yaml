@@ -1,0 +1,107 @@
+# 작성자: 최용건
+# 작성일: 2026-12-16
+# 설명: 공유 MySQL 8.4 영속 볼륨(PVC), Deployment 및 ClusterIP Service 정의
+
+# MySQL 데이터 영속 보장을 위한 PersistentVolumeClaim 선언
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pvc
+  namespace: reservation
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+# MySQL 8.4 단일 인스턴스 Deployment 정의
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: reservation
+  labels:
+    app: mysql
+spec:
+  replicas: 1
+  # 단일 PVC 잠금 충돌 방지를 위한 Recreate 전략 지정
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3306
+          # 데이터베이스명, 타임존 및 Secret 기반 계정 정보 주입
+          env:
+            - name: MYSQL_DATABASE
+              value: reservation
+            - name: TZ
+              value: Asia/Seoul
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: DB_USERNAME
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: DB_PASSWORD
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: MYSQL_ROOT_PASSWORD
+          # 앱 Pod 연결 전 MySQL 쿼리 응답 가능 상태 확인용 Readiness Probe 설정
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mysql -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e 'SELECT 1'
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          # 로컬 Minikube 메모리 한도(4GB) 고려 리소스 요청·제한 설정
+          resources:
+            requests:
+              memory: 384Mi
+              cpu: 100m
+            limits:
+              memory: 768Mi
+              cpu: 500m
+          # PVC 영속 데이터 디렉터리 마운트
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: mysql-pvc
+---
+# 클러스터 내부 DNS(mysql:3306) 노출용 ClusterIP Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: reservation
+spec:
+  type: ClusterIP
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306

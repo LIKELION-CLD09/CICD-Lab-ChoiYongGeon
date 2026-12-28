@@ -1,0 +1,171 @@
+# 작성자: 최용건
+# 작성일: 2026-12-18
+# 설명: Argo Rollouts Canary 단계별 트래픽 전환용 Rollout, Service 및 Nginx Ingress 정의
+# 2026-12-20 수정: Secret 필수 키 개별 주입 및 Rollout 전용 Ingress 호스트 분리
+
+# Argo Rollouts Canary 전략 리소스 정의
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: reservation-app-canary
+  namespace: reservation
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: reservation-app-canary
+  template:
+    metadata:
+      labels:
+        app: reservation-app-canary
+    spec:
+      containers:
+        - name: reservation-app
+          # Minikube 로컬 적재 v1 이미지 사용
+          image: reservation-app:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          # 이미지 내장 APP_VERSION 유지를 위한 ConfigMap 및 최소 권한 Secret 개별 주입
+          env:
+            # 최소 권한 원칙 준수를 위해 MYSQL_ROOT_PASSWORD를 제외한 필수 Secret 키만 개별 주입
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: JWT_SECRET
+            - name: SEED_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: SEED_PASSWORD
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: DB_URL
+            - name: JWT_EXPIRATION_MILLIS
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: JWT_EXPIRATION_MILLIS
+            - name: RESERVATION_AUTOMATION_START_AT
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: RESERVATION_AUTOMATION_START_AT
+            - name: APP_HEALTHY
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: APP_HEALTHY
+            - name: TZ
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: TZ
+            # Canary 슬롯 식별 변수 설정
+            - name: APP_SLOT
+              value: "argo-canary"
+          # 트래픽 수신 준비 완료 여부 점검용 Readiness Probe 설정
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          # 프로세스 생존 여부 점검용 Liveness Probe 설정
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          # Pod당 리소스 요청 및 상한 설정
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+              cpu: 500m
+  # Nginx Ingress 연동 기반 단계별 Canary 트래픽 가중치 전환 전략 정의
+  strategy:
+    canary:
+      stableService: reservation-stable-svc
+      canaryService: reservation-canary-svc
+      trafficRouting:
+        nginx:
+          stableIngress: reservation-rollout-ingress
+      steps:
+        - setWeight: 20
+        - pause: {}
+        - setWeight: 50
+        - pause: {}
+        - setWeight: 100
+---
+# 안정 리비전 트래픽을 수신하는 Stable Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-stable-svc
+  namespace: reservation
+spec:
+  type: ClusterIP
+  selector:
+    app: reservation-app-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+# 카나리 리비전 트래픽을 수신하는 Canary Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-canary-svc
+  namespace: reservation
+spec:
+  type: ClusterIP
+  selector:
+    app: reservation-app-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+# Argo Rollouts Nginx 트래픽 분할 기준이 되는 Stable Ingress 정의
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reservation-rollout-ingress
+  namespace: reservation
+spec:
+  ingressClassName: nginx
+  rules:
+    # 기존 deploy/k8s Ingress(reservation.local)와의 호스트 충돌 방지를 위한 전용 호스트 지정
+    - host: rollouts.reservation.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: reservation-stable-svc
+                port:
+                  number: 80

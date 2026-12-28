@@ -1,0 +1,54 @@
+# 작성자: 최용건
+# 작성일: 2026-12-10
+# 설명: 로컬 단일 앱 컨테이너 및 MySQL 구성을 위한 Docker Compose 정의
+# 2026-12-14 수정: 애플리케이션 호스트 및 컨테이너 포트를 8080으로 변경
+
+services:
+  # Spring Boot 예약 애플리케이션 서비스 정의
+  app:
+    build:
+      context: .
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/reservation
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRATION_MILLIS: ${JWT_EXPIRATION_MILLIS:?Set JWT_EXPIRATION_MILLIS in .env}
+      SEED_PASSWORD: ${SEED_PASSWORD:?Set SEED_PASSWORD in .env}
+      RESERVATION_AUTOMATION_START_AT: ${RESERVATION_AUTOMATION_START_AT:?Set RESERVATION_AUTOMATION_START_AT in .env}
+      TZ: Asia/Seoul
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - reservation-network
+
+  # MySQL 8.4 데이터베이스 서비스 및 헬스체크 정의
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: reservation
+      MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      TZ: Asia/Seoul
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1' > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - reservation-network
+
+# 컨테이너 간 통신용 전용 네트워크 정의
+networks:
+  reservation-network:
+
+# MySQL 데이터 영속화 볼륨 정의
+volumes:
+  mysql-data:

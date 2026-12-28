@@ -1,0 +1,142 @@
+# 작성자: 최용건
+# 작성일: 2026-12-18
+# 설명: Argo Rollouts Blue-Green 배포 자동화용 Rollout 및 Active/Preview Service 정의
+# 2026-12-20 수정: Secret 필수 키 개별 주입으로 MYSQL_ROOT_PASSWORD 노출 차단
+
+# Argo Rollouts Blue-Green 전략 리소스 정의
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: reservation-app-bg
+  namespace: reservation
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: reservation-app-bg
+  template:
+    metadata:
+      labels:
+        app: reservation-app-bg
+    spec:
+      containers:
+        - name: reservation-app
+          # Minikube 로컬 적재 v1 이미지 사용
+          image: reservation-app:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          # 이미지 내장 APP_VERSION 유지를 위한 ConfigMap 및 최소 권한 Secret 개별 주입
+          env:
+            # 최소 권한 원칙 준수를 위해 MYSQL_ROOT_PASSWORD를 제외한 필수 Secret 키만 개별 주입
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: JWT_SECRET
+            - name: SEED_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reservation-secret
+                  key: SEED_PASSWORD
+            - name: DB_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: DB_URL
+            - name: JWT_EXPIRATION_MILLIS
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: JWT_EXPIRATION_MILLIS
+            - name: RESERVATION_AUTOMATION_START_AT
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: RESERVATION_AUTOMATION_START_AT
+            - name: APP_HEALTHY
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: APP_HEALTHY
+            - name: TZ
+              valueFrom:
+                configMapKeyRef:
+                  name: reservation-config
+                  key: TZ
+            # Blue-Green 슬롯 식별 변수 설정
+            - name: APP_SLOT
+              value: "argo-blue-green"
+          # 트래픽 수신 준비 완료 여부 점검용 Readiness Probe 설정
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          # 프로세스 생존 여부 점검용 Liveness Probe 설정
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          # Pod당 리소스 요청 및 상한 설정
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+              cpu: 500m
+  # active/preview 서비스 셀렉터 기반 수동 promote 전환 전략 정의
+  strategy:
+    blueGreen:
+      activeService: reservation-bg-active
+      previewService: reservation-bg-preview
+      autoPromotionEnabled: false
+---
+# 실제 운영 트래픽을 수신하는 Active Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-bg-active
+  namespace: reservation
+spec:
+  type: ClusterIP
+  selector:
+    app: reservation-app-bg
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+# 신규 리비전 사전 검증용 Preview Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-bg-preview
+  namespace: reservation
+spec:
+  type: ClusterIP
+  selector:
+    app: reservation-app-bg
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

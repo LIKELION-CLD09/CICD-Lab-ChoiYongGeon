@@ -1,0 +1,83 @@
+# 작성자: 최용건
+# 작성일: 2026-12-16
+# 설명: Spring Boot 애플리케이션 v1 Deployment(2 replicas) 및 Service 정의
+
+# v1 애플리케이션 Deployment 정의
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reservation-app-v1
+  namespace: reservation
+  labels:
+    app: reservation-app
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: reservation-app
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: reservation-app
+        version: v1
+    spec:
+      containers:
+        - name: reservation-app
+          # Minikube에 적재된 로컬 v1 이미지 직접 사용
+          image: reservation-app:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          # ConfigMap 및 Secret 환경 변수 일괄 주입
+          envFrom:
+            - configMapRef:
+                name: reservation-config
+            - secretRef:
+                name: reservation-secret
+          # 트래픽 수신 준비 완료 여부 점검용 Readiness Probe 설정
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          # 프로세스 생존 여부 점검 및 장애 시 자동 재시작 Liveness Probe 설정
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          # Pod당 메모리·CPU 요청 및 상한 설정
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+              cpu: 500m
+---
+# v1 파드 집합으로 트래픽을 전달하는 ClusterIP Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-app-v1
+  namespace: reservation
+  labels:
+    app: reservation-app
+    version: v1
+spec:
+  type: ClusterIP
+  selector:
+    app: reservation-app
+    version: v1
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

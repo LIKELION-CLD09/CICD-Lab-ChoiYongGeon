@@ -1,0 +1,8 @@
+# 작성자: 최용건
+# 작성일: 2026-12-23
+# 설명: dev 워크스페이스 전용 비민감 변수 예시 파일
+
+# dev 환경 복제본 수, 버전 식별자 및 Ingress 호스트 지정
+replicas     = 1
+app_version  = "v1-dev"
+ingress_host = "dev.tf.localhost"

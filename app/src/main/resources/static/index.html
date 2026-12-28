@@ -1,0 +1,226 @@
+<!--
+작성자: 최용건
+작성일: 2026-12-09
+설명: 공유 자원 예약 API 로컬 테스트용 프론트엔드 화면 구조
+-->
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>공유 자원 예약 테스트</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <!-- 상단 브랜드 및 로그인 세션 상태 표시 영역 -->
+  <header class="topbar">
+    <a class="brand" href="/">LionTech <span>예약 테스트</span></a>
+    <div class="session">
+      <span id="sessionLabel">로그인이 필요합니다</span>
+      <button id="logoutButton" class="button button-quiet" type="button" hidden>로그아웃</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <!-- 비인증 상태 로그인 및 회원가입 섹션 -->
+    <section id="authSection" class="auth-grid">
+      <article class="panel auth-panel">
+        <p class="eyebrow">WELCOME BACK</p>
+        <h1>로그인</h1>
+        <p class="muted">예약과 관리자 기능을 테스트하려면 계정으로 로그인하세요.</p>
+        <form id="loginForm" class="form-stack">
+          <label>이메일
+            <input name="email" type="email" autocomplete="username" required>
+          </label>
+          <label>비밀번호
+            <input name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <button class="button button-primary" type="submit">로그인</button>
+        </form>
+      </article>
+
+      <article class="panel auth-panel">
+        <p class="eyebrow">NEW ACCOUNT</p>
+        <h2>테스트 계정 만들기</h2>
+        <p class="muted">회원가입 시 일반 사용자 권한으로 생성됩니다.</p>
+        <form id="signupForm" class="form-stack">
+          <label>이메일
+            <input name="email" type="email" autocomplete="email" required maxlength="100">
+          </label>
+          <label>비밀번호 <span class="hint">8자 이상</span>
+            <input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">
+          </label>
+          <label>이름
+            <input name="name" autocomplete="name" required maxlength="50">
+          </label>
+          <label>부서
+            <input name="department" required maxlength="50">
+          </label>
+          <button class="button button-secondary" type="submit">회원가입 후 로그인</button>
+        </form>
+      </article>
+    </section>
+
+    <!-- 로그인 이후 노출되는 자원 조회·예약·관리자 워크스페이스 -->
+    <section id="workspace" hidden>
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">RESERVATION WORKSPACE</p>
+          <h1>공유 자원 예약</h1>
+          <p class="muted">자원을 선택해 예약 가능 시간을 확인하고 실제 API 요청을 실행합니다.</p>
+        </div>
+        <a class="docs-link" href="/swagger-ui/index.html" target="_blank" rel="noreferrer">API 문서 열기 ↗</a>
+      </div>
+
+      <div class="main-grid">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">01 / RESOURCES</p>
+              <h2>자원 찾기</h2>
+            </div>
+            <button id="refreshResources" class="button button-quiet" type="button">새로고침</button>
+          </div>
+          <form id="resourceSearch" class="filter-row">
+            <label class="sr-only" for="resourceKeyword">자원 검색</label>
+            <input id="resourceKeyword" name="keyword" placeholder="이름 또는 위치 검색">
+            <label class="sr-only" for="resourceType">자원 유형</label>
+            <select id="resourceType" name="type">
+              <option value="">모든 유형</option>
+              <option value="ROOM">회의실</option>
+              <option value="EQUIPMENT">장비</option>
+            </select>
+            <button class="button button-secondary" type="submit">검색</button>
+          </form>
+          <div id="resourceList" class="card-list" aria-live="polite"></div>
+        </section>
+
+        <section class="panel booking-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">02 / BOOKING</p>
+              <h2>예약 신청</h2>
+            </div>
+          </div>
+          <p id="selectedResourceLabel" class="empty-state">먼저 자원 목록에서 예약할 자원을 선택하세요.</p>
+          <form id="availabilityForm" class="form-stack" hidden>
+            <label>조회 시작
+              <input name="from" type="datetime-local" required>
+            </label>
+            <label>조회 종료
+              <input name="to" type="datetime-local" required>
+            </label>
+            <div class="form-row">
+              <label>이용 시간 (분)
+                <input name="durationMinutes" type="number" min="30" max="480" step="30" value="60" required>
+              </label>
+              <label>후보 간격 (분)
+                <input name="stepMinutes" type="number" min="1" value="30" required>
+              </label>
+            </div>
+            <button class="button button-primary" type="submit">예약 가능 시간 조회</button>
+          </form>
+          <div id="availabilityList" class="slot-list"></div>
+          <form id="bookingForm" class="form-stack booking-submit" hidden>
+            <label>선택한 시작 시각
+              <input name="startTime" type="datetime-local" readonly required>
+            </label>
+            <label>예약 목적
+              <input name="purpose" maxlength="255" placeholder="예: 주간 기획 회의" required>
+            </label>
+            <button class="button button-primary" type="submit">예약 신청</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">03 / MY BOOKINGS</p>
+              <h2>내 예약</h2>
+            </div>
+            <button id="refreshMine" class="button button-quiet" type="button">새로고침</button>
+          </div>
+          <div id="myReservations" class="card-list" aria-live="polite"></div>
+        </section>
+
+        <!-- 관리자 전용 전체 예약 승인·반려·노쇼 정정 패널 -->
+        <section id="adminPanel" class="panel admin-panel" hidden>
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ADMIN / WORKFLOW</p>
+              <h2>전체 예약 관리</h2>
+            </div>
+            <button id="refreshAdmin" class="button button-quiet" type="button">새로고침</button>
+          </div>
+          <div class="admin-reservation-filters">
+            <label for="adminReservationStatus">예약 상태</label>
+            <select id="adminReservationStatus">
+              <option value="">전체 상태</option>
+              <option value="NO_SHOW">노쇼만 보기</option>
+            </select>
+          </div>
+          <div id="adminReservations" class="card-list" aria-live="polite"></div>
+        </section>
+
+        <!-- 관리자 전용 공유 자원 등록·수정·비활성화 패널 -->
+        <section id="adminResourcesPanel" class="panel admin-panel" hidden>
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ADMIN / RESOURCES</p>
+              <h2>자원 관리</h2>
+            </div>
+            <div class="heading-actions">
+              <button id="refreshAdminResources" class="button button-quiet" type="button">새로고침</button>
+              <button id="addResource" class="button button-primary" type="button">자원 등록</button>
+            </div>
+          </div>
+          <form id="resourceAdminForm" class="resource-admin-form" hidden>
+            <h3 id="resourceFormTitle">새 자원 등록</h3>
+            <div class="admin-form-grid">
+              <label>자원 이름
+                <input name="name" required maxlength="100">
+              </label>
+              <label>유형
+                <select name="type" required>
+                  <option value="ROOM">회의실</option>
+                  <option value="EQUIPMENT">장비</option>
+                </select>
+              </label>
+              <label>위치
+                <input name="location" required maxlength="100">
+              </label>
+              <label>수용 인원
+                <input name="capacity" type="number" min="0">
+              </label>
+              <label class="wide-field">설명
+                <textarea name="description" rows="2"></textarea>
+              </label>
+              <label>편의 시설
+                <input name="amenities" maxlength="255" placeholder="예: 화이트보드, 화상회의">
+              </label>
+              <label>장비 분류
+                <input name="category" maxlength="50" placeholder="예: 노트북">
+              </label>
+              <label>모델명
+                <input name="modelName" maxlength="100">
+              </label>
+              <label>관리 번호
+                <input name="serialNumber" maxlength="100">
+              </label>
+            </div>
+            <div class="card-actions">
+              <button class="button button-primary" type="submit">저장</button>
+              <button id="cancelResourceEdit" class="button button-quiet" type="button">취소</button>
+            </div>
+          </form>
+          <div id="adminResourceList" class="card-list" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# 작성자: 최용건
+# 작성일: 2026-12-16
+# 설명: Nginx Ingress Controller를 통해 reservation.local 트래픽을 v1 서비스로 라우팅하는 Ingress 정의
+
+# Nginx Ingress 리소스 선언
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reservation-ingress
+  namespace: reservation
+spec:
+  # Minikube ingress 애드온(Nginx Ingress Controller) 지정
+  ingressClassName: nginx
+  rules:
+    - host: reservation.local
+      http:
+        paths:
+          # 모든 경로(/) 요청을 v1 ClusterIP Service(80 포트)로 전달
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: reservation-app-v1
+                port:
+                  number: 80

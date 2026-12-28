@@ -1,0 +1,33 @@
+# 작성자: 최용건
+# 작성일: 2026-12-21
+# 설명: 로컬 MinIO(S3 호환 객체 스토리지) Docker Compose 구성
+
+services:
+  # S3 API(9000) 및 웹 콘솔(9001) 제공 MinIO 컨테이너 정의 (공식 이미지 배포 중단으로 pgsty/minio 대체 사용)
+  minio:
+    image: pgsty/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    # 루트 계정 정보 환경 변수 주입
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER 환경 변수 필요}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD 환경 변수 필요}
+    # 컨테이너 재시작 후 데이터 유지를 위한 영속 볼륨 마운트
+    volumes:
+      - minio-data:/data
+    # MinIO 생존 상태 점검용 헬스체크 설정
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+# 객체 데이터 보존용 네임드 볼륨 정의
+volumes:
+  minio-data:
+    name: minio-data

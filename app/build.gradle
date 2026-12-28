@@ -1,0 +1,60 @@
+/*
+작성자: 최용건
+작성일: 2026-12-04
+설명: Spring Boot 예약 애플리케이션 Gradle 빌드 및 의존성 설정
+2026-12-21 추가: MinIO 객체 스토리지 연동을 위한 AWS S3 SDK v2 의존성 추가
+*/
+
+// Gradle 및 Spring Boot 플러그인 정의
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.0'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+// 프로젝트 그룹 및 아티팩트 버전 설정
+group = 'com.liontech'
+version = '0.0.1-SNAPSHOT'
+
+// Java 21 툴체인 버전 지정
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+// 의존성 저장소 지정
+repositories {
+	mavenCentral()
+}
+
+// 애플리케이션 및 테스트 라이브러리 의존성 선언
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	compileOnly 'org.projectlombok:lombok'
+	runtimeOnly 'com.mysql:mysql-connector-j'
+	annotationProcessor 'org.projectlombok:lombok'
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testCompileOnly 'org.projectlombok:lombok'
+	testRuntimeOnly 'com.h2database:h2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.0'
+	// MinIO(S3 호환) 객체 스토리지 연동을 위한 AWS SDK v2 의존성
+	implementation platform('software.amazon.awssdk:bom:2.25.60')
+	implementation 'software.amazon.awssdk:s3'
+}
+
+// JUnit 5 플랫폼 기반 테스트 실행 설정
+tasks.named('test') {
+	useJUnitPlatform()
+}

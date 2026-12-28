@@ -1,0 +1,58 @@
+# 작성자: 최용건
+# 작성일: 2026-12-04
+# 설명: Spring Boot 예약 애플리케이션 서버, 데이터소스, JPA 및 JWT 기본 설정
+# 2026-12-14 추가: 무중단 배포 버전 및 슬롯 식별 속성 추가
+# 2026-12-14 수정: 애플리케이션 기본 포트를 8080으로 변경
+# 2026-12-15 추가: 장애 버전 헬스체크 시뮬레이션용 app.health.healthy 속성 추가
+# 2026-12-21 추가: 멀티파트 업로드 제한 및 MinIO S3 연동 속성 추가
+
+# 내장 웹 서버 포트 설정
+server:
+  port: 8080
+
+# 애플리케이션 이름, .env 임포트, DB 연결, JPA 및 스케줄러 스레드 풀 설정
+spring:
+  application:
+    name: reservation
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+  # 멀티파트 파일 업로드 크기 상한 설정
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+# JWT 서명 비밀키 및 토큰 만료 시간 설정
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-millis: ${JWT_EXPIRATION_MILLIS}
+
+# 무중단 배포 버전, 슬롯 식별 및 헬스체크 시뮬레이션 속성 설정
+app:
+  version: ${APP_VERSION:v1}
+  slot: ${APP_SLOT:local}
+  health:
+    healthy: ${APP_HEALTHY:true}
+
+# MinIO 및 AWS S3 호환 객체 스토리지 연동 설정
+storage:
+  s3:
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    region: ${S3_REGION:ap-northeast-2}
+    bucket: ${S3_BUCKET:lab-uploads}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    path-style-access: ${S3_PATH_STYLE:true}
+    presign-expiration-seconds: ${S3_PRESIGN_EXPIRATION_SECONDS:300}

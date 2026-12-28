@@ -1,0 +1,8 @@
+# 작성자: 최용건
+# 작성일: 2026-12-23
+# 설명: prod 워크스페이스 전용 비민감 변수 예시 파일
+
+# prod 환경 복제본 수, 버전 식별자 및 Ingress 호스트 지정
+replicas     = 3
+app_version  = "v1-prod"
+ingress_host = "prod.tf.localhost"

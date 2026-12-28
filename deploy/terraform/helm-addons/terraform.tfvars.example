@@ -1,0 +1,6 @@
+# 작성자: 최용건
+# 작성일: 2026-12-23
+# 설명: Helm 애드온 민감 변수 입력용 템플릿 파일
+
+# 실제 실행 시 TF_VAR_grafana_admin_password 또는 Git 제외 terraform.tfvars 사용
+grafana_admin_password = "your_grafana_admin_password"

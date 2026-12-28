@@ -1,0 +1,22 @@
+# 작성자: 최용건
+# 작성일: 2026-12-16
+# 설명: Spring Boot v1 애플리케이션 비민감 환경 변수 ConfigMap 정의
+
+# 비민감 애플리케이션 설정 값 정의
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reservation-config
+  namespace: reservation
+data:
+  # 클러스터 내부 MySQL 서비스(mysql:3306) 접속 URL 지정
+  DB_URL: "jdbc:mysql://mysql:3306/reservation"
+  # JWT 토큰 만료 시간(밀리초) 및 자동화 기준 시각 지정
+  JWT_EXPIRATION_MILLIS: "3600000"
+  RESERVATION_AUTOMATION_START_AT: "2026-01-01T00:00:00"
+  # v1 배포 버전, 슬롯 식별 및 정상 헬스체크 상태 플래그 지정
+  APP_VERSION: "v1"
+  APP_SLOT: "k8s-v1"
+  APP_HEALTHY: "true"
+  # 컨테이너 타임존(한국 표준시) 설정
+  TZ: "Asia/Seoul"

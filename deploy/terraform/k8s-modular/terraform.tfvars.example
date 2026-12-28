@@ -1,0 +1,9 @@
+# 작성자: 최용건
+# 작성일: 2026-12-23
+# 설명: k8s-modular 프로젝트 민감 변수 입력용 템플릿 파일
+
+# 실제 실행 시 TF_VAR_* 환경 변수 또는 Git 제외 terraform.tfvars 사용
+db_username   = "reservation"
+db_password   = "your_mysql_password"
+jwt_secret    = "your_jwt_secret_at_least_32_characters_long"
+seed_password = "your_seed_password"
