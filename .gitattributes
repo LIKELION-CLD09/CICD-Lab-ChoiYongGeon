@@ -1,0 +1,9 @@
+# 작성자: 최용건
+# 작성일: 2026-12-28
+# 설명: Linux GitHub Actions Runner 호환을 위한 LF 줄바꿈 강제 규칙 정의
+
+# 셸 스크립트, Gradle 래퍼 및 YAML 파일 LF 개행 유지
+*.sh text eol=lf
+gradlew text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
