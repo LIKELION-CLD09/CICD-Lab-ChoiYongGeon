@@ -73,11 +73,11 @@ class HealthControllerTests {
 		assertFalse(response.getBody().get("hostname").isBlank());
 	}
 
-	// CI 실패 차단 실험을 위한 의도적 불일치 버전 검증 테스트
+	// CI 파이프라인 검증용 설정 버전(v1-test) 응답 일치 테스트
 	@Test
 	void healthEndpointMatchesConfiguredVersionForCiCheck() throws Exception {
 		mockMvc.perform(get("/health"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.version").value("WRONG_VERSION_FOR_CI_BLOCK_TEST"));
+				.andExpect(jsonPath("$.version").value("v1-test"));
 	}
 }
