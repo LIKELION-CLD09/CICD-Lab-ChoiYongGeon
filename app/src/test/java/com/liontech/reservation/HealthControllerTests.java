@@ -3,6 +3,7 @@
 작성일: 2026-12-14
 설명: /health 엔드포인트 비인증 접근 및 버전·슬롯 응답 검증 테스트
 2026-12-15 추가: app.health.healthy=false 시 503 Service Unavailable 및 DOWN 응답 검증 추가
+2026-12-28 추가: CI 파이프라인 실패 차단 검증용 헬스체크 테스트 추가
 */
 package com.liontech.reservation;
 
@@ -70,5 +71,13 @@ class HealthControllerTests {
 		assertEquals("v2-fail", response.getBody().get("version"));
 		assertEquals("green", response.getBody().get("slot"));
 		assertFalse(response.getBody().get("hostname").isBlank());
+	}
+
+	// CI 실패 차단 실험을 위한 의도적 불일치 버전 검증 테스트
+	@Test
+	void healthEndpointMatchesConfiguredVersionForCiCheck() throws Exception {
+		mockMvc.perform(get("/health"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.version").value("WRONG_VERSION_FOR_CI_BLOCK_TEST"));
 	}
 }
