@@ -1,0 +1,26 @@
+# 작성자: 최용건
+# 작성일: 2026-12-30
+# 설명: Argo CD GitOps 자동 동기화 및 자가 복구용 Application 리소스 정의
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reservation-app-gitops
+  namespace: argocd
+spec:
+  project: default
+  # Git 저장소 매니페스트 경로(deploy/gitops)와 Minikube deploy-lab 네임스페이스 연동
+  source:
+    repoURL: https://github.com/LIKELION-CLD09/CICD-Lab-ChoiYongGeon.git
+    targetRevision: main
+    path: deploy/gitops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: deploy-lab
+  # 자동 동기화, Git 삭제 리소스 정리(prune) 및 수동 변경 복구(selfHeal) 활성화
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,98 @@
+# 작성자: 최용건
+# 작성일: 2026-12-30
+# 설명: Argo CD GitOps 자동 동기화 대상 Spring Boot Rollout 및 Service 매니페스트 정의
+
+# Argo Rollouts 기반 GitOps 무중단 배포 리소스 정의
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: reservation-app-gitops
+  namespace: deploy-lab
+  labels:
+    app: reservation-app-gitops
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: reservation-app-gitops
+  template:
+    metadata:
+      labels:
+        app: reservation-app-gitops
+    spec:
+      containers:
+        - name: reservation-app
+          # GHCR 불변 커밋 SHA 태그 이미지 사용 (default ServiceAccount의 ghcr-secret 자동 적용)
+          image: ghcr.io/likelion-cld09/cicd-lab-choiyonggeon:sha-869fcba
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          # 클러스터 내부 reservation-secret 참조를 통한 민감 정보 주입
+          envFrom:
+            - secretRef:
+                name: reservation-secret
+          # 교차 네임스페이스 MySQL 접속 정보 및 런타임 설정 (APP_VERSION 미주입으로 이미지 내장 SHA 유지)
+          env:
+            - name: DB_URL
+              value: "jdbc:mysql://mysql.reservation.svc.cluster.local:3306/reservation"
+            - name: JWT_EXPIRATION_MILLIS
+              value: "3600000"
+            - name: RESERVATION_AUTOMATION_START_AT
+              value: "2026-01-01T00:00:00"
+            - name: APP_SLOT
+              value: "gitops"
+            - name: APP_HEALTHY
+              value: "true"
+            - name: TZ
+              value: "Asia/Seoul"
+          # 트래픽 수신 준비 상태 점검용 Readiness Probe 설정
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          # 프로세스 생존 점검 및 장애 시 재시작 Liveness Probe 설정
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          # Pod당 리소스 요청 및 상한 설정
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+              cpu: 500m
+  # 50% 카나리 전환 후 15초 대기 뒤 100% 전환 전략 설정
+  strategy:
+    canary:
+      steps:
+        - setWeight: 50
+        - pause: { duration: 15s }
+        - setWeight: 100
+---
+# GitOps Rollout 파드로 트래픽을 전달하는 ClusterIP Service 정의
+apiVersion: v1
+kind: Service
+metadata:
+  name: reservation-app-gitops-svc
+  namespace: deploy-lab
+  labels:
+    app: reservation-app-gitops
+spec:
+  type: ClusterIP
+  selector:
+    app: reservation-app-gitops
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
