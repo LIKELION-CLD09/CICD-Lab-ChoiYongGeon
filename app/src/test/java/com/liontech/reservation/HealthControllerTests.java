@@ -4,6 +4,7 @@
 설명: /health 엔드포인트 비인증 접근 및 버전·슬롯 응답 검증 테스트
 2026-12-15 추가: app.health.healthy=false 시 503 Service Unavailable 및 DOWN 응답 검증 추가
 2026-12-28 추가: CI 파이프라인 실패 차단 검증용 헬스체크 테스트 추가
+2026-12-31 추가: /health 응답의 자동 배포 시연 message 필드 검증 추가
 */
 package com.liontech.reservation;
 
@@ -54,7 +55,8 @@ class HealthControllerTests {
 				.andExpect(jsonPath("$.status").value("UP"))
 				.andExpect(jsonPath("$.version").value("v1-test"))
 				.andExpect(jsonPath("$.slot").value("blue"))
-				.andExpect(jsonPath("$.hostname").isNotEmpty());
+				.andExpect(jsonPath("$.hostname").isNotEmpty())
+				.andExpect(jsonPath("$.message").value("Auto Deployed via GitHub Actions + GHCR + Argo CD!"));
 	}
 
 	// 장애 시뮬레이션 속성(false) 설정 시 503 상태 및 DOWN 응답 반환 검증

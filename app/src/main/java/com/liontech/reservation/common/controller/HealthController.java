@@ -3,6 +3,7 @@
 작성일: 2026-12-14
 설명: 무중단 배포 및 헬스체크용 상태·버전·슬롯 식별 컨트롤러
 2026-12-15 추가: 장애 버전 시뮬레이션을 위한 app.health.healthy 속성 및 503 응답 분기 추가
+2026-12-31 추가: End-to-End CI/CD 자동 배포 시연용 message 응답 필드 추가
 */
 package com.liontech.reservation.common.controller;
 
@@ -42,12 +43,13 @@ public class HealthController {
 		// 설정된 헬스 상태에 따른 상태 코드 및 상태 문자열 결정
 		HttpStatus status = appHealthy ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
 		String state = appHealthy ? "UP" : "DOWN";
-		// 헬스체크 상태, 버전, 슬롯, 호스트명을 담은 JSON 바디 구성
+		// 헬스체크 상태, 버전, 슬롯, 호스트명, 자동 배포 시연 메시지를 담은 JSON 바디 구성
 		Map<String, String> body = Map.of(
 				"status", state,
 				"version", appVersion,
 				"slot", appSlot,
-				"hostname", hostname);
+				"hostname", hostname,
+				"message", "Auto Deployed via GitHub Actions + GHCR + Argo CD!");
 		// 버전 및 슬롯 식별 헤더를 포함한 상태 응답 반환(정상 200 / 장애 시뮬레이션 503)
 		return ResponseEntity.status(status)
 				.header("X-App-Version", appVersion)
