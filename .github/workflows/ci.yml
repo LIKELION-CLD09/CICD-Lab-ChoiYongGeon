@@ -2,16 +2,12 @@
 # 작성일: 2026-12-28
 # 설명: Spring Boot 앱 Gradle 빌드, JUnit 테스트 및 HTML 리포트 아티팩트 CI 워크플로
 # 2026-12-30 수정: main Branch Ruleset 필수 체크 대기 방지를 위해 pull_request paths 필터 제거
+# 2026-12-31 수정: main 푸시 통합 파이프라인(cd-gitops.yml) 분리로 PR 검증 전용 트리거로 정리
 
 name: Spring Boot CI
 
-# main 브랜치 푸시·PR 필수 체크 및 수동 실행 트리거 설정
+# main 브랜치 대상 PR 필수 체크 및 수동 실행 트리거 설정
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'app/**'
-      - '.github/workflows/ci.yml'
   pull_request:
     branches: [ main ]
   workflow_dispatch:
