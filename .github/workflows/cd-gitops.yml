@@ -1,0 +1,166 @@
+# 작성자: 최용건
+# 작성일: 2026-12-31
+# 설명: main 푸시 시 JUnit 테스트, GHCR 빌드·푸시 및 GitOps 매니페스트 이미지 태그 자동 갱신 통합 파이프라인
+
+name: Full CI/CD Pipeline (Test -> GHCR -> GitOps)
+
+# app/** 변경 main 푸시 및 수동 실행 트리거 설정 (deploy/gitops 변경 시 무한 루프 차단)
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+  workflow_dispatch:
+
+# 최소 권한 원칙 기반 워크플로 기본 권한 제한
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  MANIFEST_PATH: deploy/gitops/rollout.yaml
+
+jobs:
+  # Job 1: Gradle JUnit 테스트 검증
+  test:
+    name: 1. Gradle JUnit Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      # 저장소 소스 코드 체크아웃
+      - name: 소스 코드 체크아웃
+        uses: actions/checkout@v7
+
+      # Temurin JDK 21 런타임 환경 구성
+      - name: JDK 21 설정
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # Gradle 의존성 및 빌드 캐시 활성화
+      - name: Gradle 캐시 설정
+        uses: gradle/actions/setup-gradle@v6
+
+      # CRLF 제거, 실행 권한 부여 및 H2 기반 JUnit 전체 테스트 수행
+      - name: gradlew 권한 보정 및 JUnit 테스트 실행
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          ./gradlew test --no-daemon
+
+      # 테스트 성공·실패 무관 HTML 리포트 아티팩트 보관
+      - name: JUnit HTML 테스트 리포트 업로드
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cd-junit-test-report
+          path: app/build/reports/tests/test/
+          retention-days: 7
+
+  # Job 2: Multi-stage Docker 이미지 빌드 및 GHCR 푸시
+  build-and-push:
+    name: 2. Build & Push to GHCR
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_uri: ${{ steps.vars.outputs.image_uri }}
+      sha_tag: ${{ steps.vars.outputs.sha_tag }}
+    steps:
+      # 저장소 소스 코드 체크아웃
+      - name: 소스 코드 체크아웃
+        uses: actions/checkout@v7
+
+      # GHCR 소문자 이미지 경로 및 짧은 커밋 SHA 태그 계산
+      - name: 이미지 경로 및 짧은 커밋 SHA 계산
+        id: vars
+        shell: bash
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          IMAGE_BASE="${{ env.REGISTRY }}/${REPO_LOWER}"
+          echo "image_base=${IMAGE_BASE}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "image_uri=${IMAGE_BASE}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      # 멀티 플랫폼 및 GHA 캐시 지원을 위한 Docker Buildx 구성
+      - name: Docker Buildx 설정
+        uses: docker/setup-buildx-action@v4
+
+      # GITHUB_TOKEN 기반 GHCR 로그인 수행
+      - name: GHCR 로그인
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Multi-stage 빌드, APP_VERSION 인자 주입, GHA 캐시 및 듀얼 태그 푸시
+      - name: Multi-stage 빌드 및 GHCR 푸시
+        uses: docker/build-push-action@v7
+        with:
+          context: ./app
+          file: ./app/Dockerfile
+          push: true
+          build-args: |
+            APP_VERSION=${{ steps.vars.outputs.sha_tag }}
+          tags: |
+            ${{ steps.vars.outputs.image_uri }}
+            ${{ steps.vars.outputs.image_base }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Job 3: deploy/gitops/rollout.yaml 이미지 태그 자동 치환 및 커밋
+  update-gitops:
+    name: 3. Update GitOps Manifest Tag
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # 최신 main 브랜치 체크아웃
+      - name: 최신 main 브랜치 체크아웃
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # rollout.yaml 내 GHCR 이미지 태그를 신규 커밋 SHA 태그로 치환
+      - name: rollout.yaml 이미지 태그 자동 치환
+        shell: bash
+        env:
+          NEW_IMAGE: ${{ needs.build-and-push.outputs.image_uri }}
+        run: |
+          echo "신규 이미지 반영 대상: ${NEW_IMAGE}"
+          sed -i "s|image: ghcr.io/[^[:space:]]*|image: ${NEW_IMAGE}|g" "${MANIFEST_PATH}"
+          git diff "${MANIFEST_PATH}"
+
+      # [skip ci] 포함 자동 커밋·푸시 및 실행 요약 기록
+      - name: 변경 사항 자동 커밋 및 Push ([skip ci])
+        shell: bash
+        env:
+          SHA_TAG: ${{ needs.build-and-push.outputs.sha_tag }}
+          NEW_IMAGE: ${{ needs.build-and-push.outputs.image_uri }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet "${MANIFEST_PATH}"; then
+            echo "이미지 태그 변경 사항 없음: 커밋 생략"
+            exit 0
+          fi
+          git add "${MANIFEST_PATH}"
+          git commit -m "chore(gitops): update reservation-app image to ${SHA_TAG} [skip ci]"
+          git push origin main
+          {
+            echo "### GitOps 매니페스트 자동 갱신 완료"
+            echo ""
+            echo "- 반영 이미지: \`${NEW_IMAGE}\`"
+            echo "- 커밋 메시지: \`chore(gitops): update reservation-app image to ${SHA_TAG} [skip ci]\`"
+          } >> "$GITHUB_STEP_SUMMARY"
