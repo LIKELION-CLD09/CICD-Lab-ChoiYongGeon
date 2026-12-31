@@ -24,7 +24,7 @@ spec:
       containers:
         - name: reservation-app
           # GHCR 불변 커밋 SHA 태그 이미지 사용 (default ServiceAccount의 ghcr-secret 자동 적용)
-          image: ghcr.io/likelion-cld09/cicd-lab-choiyonggeon:sha-869fcba
+          image: ghcr.io/likelion-cld09/cicd-lab-choiyonggeon:sha-8d66c11
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
